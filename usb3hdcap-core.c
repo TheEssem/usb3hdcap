@@ -49,6 +49,8 @@
 #define USB3HDCAP_VID 0x1164
 #define USB3HDCAP_PID 0xf533
 #define XCAPTURE1_PID 0xf531
+#define ELGATO_VID 0x0fd9
+#define ELGATO_PID 0x005e
 
 /* ------------------------------------------------------------------ */
 /* USB control transfer helpers                                       */
@@ -312,7 +314,7 @@ static int usb3hdcap_device_init(struct usb3hdcap *hdcap)
 
 	/* Probe for MCU after GPIO reset (XCAPTURE-1 only) */
 	if (!hdcap->has_mcu &&
-	    le16_to_cpu(hdcap->usb_dev->descriptor.idProduct) == XCAPTURE1_PID)
+	    (le16_to_cpu(hdcap->usb_dev->descriptor.idProduct) == XCAPTURE1_PID || le16_to_cpu(hdcap->usb_dev->descriptor.idProduct) == ELGATO_PID))
 		usb3hdcap_probe_mcu(hdcap);
 
 	return 0;
@@ -971,14 +973,14 @@ static int usb3hdcap_probe(struct usb_interface *intf,
 {
 	struct device *dev;
 	struct usb3hdcap *hdcap;
-	int ret, is_xcapture;
+	int ret, is_xcapture, is_elgato;
 
 	/* not using the interrupt interface, just data */
 	if (intf->cur_altsetting->desc.bInterfaceNumber != 0)
 		return -ENODEV;
 
 	/* none, Mult=0 for SD, Mult=1 for HD */
-	if (intf->num_altsetting != 3)
+	if (intf->num_altsetting != 5)
 		return -ENODEV;
 
 	dev = &intf->dev;
@@ -989,11 +991,11 @@ static int usb3hdcap_probe(struct usb_interface *intf,
 
 	hdcap->dev = dev;
 	hdcap->usb_dev = usb_get_dev(interface_to_usbdev(intf));
-	hdcap->input = INPUT_COMPOSITE;
+	hdcap->input = INPUT_HDMI;
 	hdcap->std = 0;
-	hdcap->width = SD_WIDTH;
-	hdcap->height = NTSC_HEIGHT / 2;
-	hdcap->bpl = DEFAULT_BPL;
+	hdcap->width = 1920;
+	hdcap->height = 1080;
+	hdcap->bpl = 3840;
 
 	usb_set_intfdata(intf, hdcap);
 
@@ -1024,8 +1026,9 @@ static int usb3hdcap_probe(struct usb_interface *intf,
 	v4l2_device_get(&hdcap->v4l2_dev);
 
 	is_xcapture = le16_to_cpu(hdcap->usb_dev->descriptor.idProduct) == XCAPTURE1_PID;
+	is_elgato = le16_to_cpu(hdcap->usb_dev->descriptor.idVendor) == ELGATO_VID && le16_to_cpu(hdcap->usb_dev->descriptor.idProduct) == ELGATO_PID;
 	dev_info(dev, "%s USB 3.0 HD Video Capture Device",
-		 is_xcapture ? "Micomsoft XCAPTURE-1" : "StarTech USB3HDCAP");
+		 is_xcapture ? "Micomsoft XCAPTURE-1" : is_elgato ? "Elgato Game Capture HD60 S" : "StarTech USB3HDCAP");
 
 	return 0;
 
@@ -1060,6 +1063,7 @@ static void usb3hdcap_disconnect(struct usb_interface *intf)
 static const struct usb_device_id usb3hdcap_id_table[] = {
 	{ USB_DEVICE(USB3HDCAP_VID, USB3HDCAP_PID) },
 	{ USB_DEVICE(USB3HDCAP_VID, XCAPTURE1_PID) },
+	{ USB_DEVICE(ELGATO_VID, ELGATO_PID) },
 	{ },
 };
 MODULE_DEVICE_TABLE(usb, usb3hdcap_id_table);
